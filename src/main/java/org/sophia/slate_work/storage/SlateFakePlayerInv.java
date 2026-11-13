@@ -79,11 +79,8 @@ public class SlateFakePlayerInv extends PlayerInventory {
 
     @Override
     public boolean insertStack(int slot, ItemStack stack) {
-        Transaction trans = Transaction.openOuter();
-        var count = hotbarLociEntity.insert(ItemVariant.of(stack), stack.getCount(), trans);
-        trans.commit();
-        trans.close();
-        if (count == 0){
+        this.hotbarLociEntity.insert(stack);
+        if (stack.getCount() != 0){
             player.dropItem(stack, true);
         }
         return true;

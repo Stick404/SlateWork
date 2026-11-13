@@ -3,10 +3,6 @@ package org.sophia.slate_work.blocks.entities;
 import at.petrak.hexcasting.api.block.HexBlockEntity;
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
-import net.fabricmc.fabric.api.transfer.v1.storage.SlottedStorage;
-import net.fabricmc.fabric.api.transfer.v1.storage.StorageView;
-import net.fabricmc.fabric.api.transfer.v1.storage.base.SingleSlotStorage;
-import net.fabricmc.fabric.api.transfer.v1.transaction.TransactionContext;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
@@ -21,23 +17,17 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.util.math.BlockPos;
-import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.jetbrains.annotations.UnmodifiableView;
-import org.sophia.slate_work.GUI.FakeInvHotbarLoci;
 import org.sophia.slate_work.GUI.HotbarLociScreenHandler;
-import org.sophia.slate_work.storage.HotbarLociSlot;
-import org.sophia.slate_work.storage.LociIterator;
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.List;
 
 import static org.sophia.slate_work.registries.BlockRegistry.HOTBAR_LOCI_ENTITY;
 
 @SuppressWarnings("UnstableApiUsage")
-public class HotbarLociEntity extends HexBlockEntity implements SlottedStorage<ItemVariant>, ExtendedScreenHandlerFactory {
-    private final DefaultedList<ItemStack> stacks = DefaultedList.ofSize(6, ItemStack.EMPTY);
+public class HotbarLociEntity extends HexBlockEntity implements Inventory, ExtendedScreenHandlerFactory {
+    private DefaultedList<ItemStack> stacks = DefaultedList.ofSize(6, ItemStack.EMPTY);
     private int slot = 0;
 
     public HotbarLociEntity(BlockPos pWorldPosition, BlockState pBlockState) {
@@ -46,7 +36,7 @@ public class HotbarLociEntity extends HexBlockEntity implements SlottedStorage<I
 
     @Override
     protected void saveModData(NbtCompound tag) {
-        Inventories.writeNbt(tag, stacks);
+        Inventories.writeNbt(tag, this.stacks);
         tag.putInt("select", slot);
     }
 
@@ -58,16 +48,31 @@ public class HotbarLociEntity extends HexBlockEntity implements SlottedStorage<I
     }
 
     public ItemStack removeStack(int slot){
-        var stack = this.stacks.get(slot).copy();
-        this.stacks.set(slot, ItemStack.EMPTY);
+        var stack = this.stacks.get(slot);
         this.sync();
         return stack;
     }
 
+    @Override
+    public int size() {
+        return 6;
+    }
+
+    @Override
+    public boolean isEmpty() {
+        return !this.stacks.stream().allMatch(ItemStack::isEmpty);
+    }
+
+    @Override
+    public ItemStack getStack(int slot) {
+        return this.getSlotStack(slot);
+    }
+
     public ItemStack removeStack(int slot, int count){
         var stack = this.stacks.get(slot);
+        var split = stack.split(count);
         this.sync();
-        return stack.split(count);
+        return split;
     }
 
     public List<ItemStack> getStacks(){
@@ -115,6 +120,19 @@ public class HotbarLociEntity extends HexBlockEntity implements SlottedStorage<I
         this.sync();
     }
 
+    public ItemStack getSlotStack(int slot){
+         return this.stacks.get(slot);
+    }
+
+    public int getSlotCount(){
+        return 6;
+    }
+
+    @Override
+    public boolean canPlayerUse(PlayerEntity player) {
+        return true;
+    }
+
     @Override
     public void sync() {
         super.sync();
@@ -124,107 +142,41 @@ public class HotbarLociEntity extends HexBlockEntity implements SlottedStorage<I
     }
 
     public Inventory getInv(){
-        return new FakeInvHotbarLoci(this);
+        return this;
     }
 
     @Override
-    public @UnmodifiableView List<SingleSlotStorage<ItemVariant>> getSlots() {
-        ArrayList<SingleSlotStorage<ItemVariant>> slots = new ArrayList<>();
-        int i = 0;
-        for (var item : this.stacks) {
-            slots.add(new HotbarLociSlot(this, i));
-            i++;
-        }
-        return slots;
+    public void clear() {
+        this.stacks = DefaultedList.ofSize(6, ItemStack.EMPTY);
     }
 
-    @Override
-    public int getSlotCount() {
-        return 6;
-    }
-
-    @Override
-    public SingleSlotStorage<ItemVariant> getSlot(int slot) {
-        return new HotbarLociSlot(this, slot);
-    }
-
-    public int getFreeSlot(ItemVariant variant){
+    public int getFreeSlot(ItemVariant stack){
         int i = 0;
         for (var item : this.stacks){
-            if ((ItemVariant.of(item) == variant || item.isEmpty()) && item.getMaxCount() > item.getCount()) return i;
+            if ((ItemVariant.of(item) == stack || item.isEmpty()) && item.getMaxCount() > item.getCount()) return i;
             i++;
         }
         return -1;
     }
 
-    public ItemStack getSlotStack(int slot){
-        return this.stacks.get(slot);
-    }
+    // Mutuates the given stack
+    public boolean insert(ItemStack stack){
+        int slot = this.getFreeSlot(ItemVariant.of(stack));
+        if (slot == -1) return false;
 
-    @Override
-    public long insert(ItemVariant resource, long maxAmount, TransactionContext transaction) {
-        var slot = getFreeSlot(resource);
-        if (slot == -1) {
-            return 0;
-        }
+        var items = getSlotStack(slot);
 
-        var callbackStack = getSlotStack(slot);
-        var stack = callbackStack.copy();
-        long ret = 0;
-
-        if (stack.getCount()+maxAmount > stack.getMaxCount()) {
-            ret = maxAmount -stack.getCount();
+        if (items.isEmpty()) {
+            this.setStack(slot, stack.copyAndEmpty());
+        } else if (stack.getCount()+items.getCount() < stack.getMaxCount()) {
+            items.increment(stack.getCount());
+            stack.setCount(0);
         } else {
-            ret = maxAmount;
+            int dif = items.getMaxCount() - stack.getCount();
+            items.increment(dif);
+            stack.decrement(dif);
         }
-
-        transaction.addCloseCallback((a, b) -> {
-            if (b.wasCommitted()) {
-                if (callbackStack.isEmpty()) {
-                    this.setStack(slot, resource.toStack((int) maxAmount));
-                }
-                if (stack.getCount()+maxAmount > stack.getMaxCount()) {
-                    callbackStack.setCount(stack.getMaxCount());
-                } else {
-                    callbackStack.setCount(stack.getCount() + (int) maxAmount);
-                }
-                this.sync();
-            }
-        });
-        return ret;
-    }
-
-    @Override
-    public long extract(ItemVariant resource, long maxAmount, TransactionContext transaction) {
-        transaction.addCloseCallback((a,b) -> {
-            if (b.wasCommitted()) {
-                int i = 0;
-                for (var stack : this.stacks){
-                    if (ItemVariant.of(stack).equals(resource)) break;
-                    i++;
-                }
-                this.getStacks().get(i).split((int) maxAmount);
-                this.sync();
-            }
-        });
-        ItemStack selected = null;
-        for (var stack : this.stacks){
-            if (ItemVariant.of(stack).equals(resource)){
-                selected = stack;
-                break;
-            }
-        }
-        if (selected == null) return 0;
-        int count = selected.getCount();
-        if (count > maxAmount){
-            return maxAmount;
-        } else {
-            return count;
-        }
-    }
-
-    @Override
-    public @NotNull Iterator<StorageView<ItemVariant>> iterator() {
-        return new LociIterator<>(this);
+        this.sync();
+        return true;
     }
 }

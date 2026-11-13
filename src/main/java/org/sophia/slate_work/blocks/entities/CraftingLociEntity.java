@@ -23,7 +23,6 @@ import net.minecraft.util.math.BlockPos;
 import org.jetbrains.annotations.Nullable;
 import org.sophia.slate_work.GUI.Ghost3x3ScreenHandler;
 import org.sophia.slate_work.misc.DumbDumbInv;
-import org.sophia.slate_work.storage.HotbarLociSlot;
 
 import java.util.Iterator;
 
