@@ -120,6 +120,7 @@ public class CraftingLoci extends BlockCircleComponent implements BlockEntityPro
                         exits);
             }
 
+            int craftCount = craftingLoci.getCraftCount();
             // Idk mate, this is what Hexal Does
             var container = new CraftingInventory(new AutocraftingMenu(), 3, 3);
             Map<ItemVariant, Integer> shoppingList = new HashMap<>();
@@ -134,8 +135,8 @@ public class CraftingLoci extends BlockCircleComponent implements BlockEntityPro
                 }
 
                 // If we know the item is there, increment it, else, add it
-                if (shoppingList.containsKey(variant)) shoppingList.put(variant, shoppingList.get(variant) + craftingLoci.getCraftCount());
-                else shoppingList.put(variant, craftingLoci.getCraftCount());
+                if (shoppingList.containsKey(variant)) shoppingList.put(variant, shoppingList.get(variant) + craftCount);
+                else shoppingList.put(variant, craftCount);
                 container.setStack(i, temp);
             }
 
@@ -164,17 +165,24 @@ public class CraftingLoci extends BlockCircleComponent implements BlockEntityPro
                 }
             }
 
-            for (int i = 0; i < craftingLoci.getCraftCount(); i++) {
-                var outputItem = recipeOpt.get().craft(container, serverWorld.getRegistryManager());
-                var remainderItems = recipeOpt.get().getRemainder(container);
+            var outputItem = recipeOpt.get().craft(container, serverWorld.getRegistryManager());
+            var remainderItems = recipeOpt.get().getRemainder(container);
 
-                CircleHelper.INSTANCE.storeItems(circleCastEnv, outputItem);
-                for (var item : remainderItems) {
-                    CircleHelper.INSTANCE.storeItems(circleCastEnv, item);
-                }
+            outputItem.setCount(outputItem.getCount()*craftCount);
+            CircleHelper.INSTANCE.storeItems(circleCastEnv, outputItem);
+            for (var item : remainderItems) {
+                item.setCount(item.getCount()*craftCount);
+                CircleHelper.INSTANCE.storeItems(circleCastEnv, item);
             }
 
-            serverWorld.playSound(null, blockPos, IMPETUS_REDSTONE_DING, SoundCategory.BLOCKS, 1.0F, 1F);
+            // TODO: have this get the volume of the circle
+
+            var volume = castingImage.getUserData().getFloat("volume");
+            var mute = castingImage.getUserData().getBoolean("mute");
+            if (!mute){
+                serverWorld.playSound(null, blockPos, IMPETUS_REDSTONE_DING, SoundCategory.BLOCKS, volume, 1F);
+            }
+
             stack.add(new BooleanIota(true));
             return new ControlFlow.Continue(
                     castingImage.copy(stack, castingImage.getParenCount(), castingImage.getParenthesized(), castingImage.getEscapeNext(), castingImage.getOpsConsumed(), castingImage.getUserData()),
