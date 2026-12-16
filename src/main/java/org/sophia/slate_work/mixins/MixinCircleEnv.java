@@ -42,6 +42,9 @@ public abstract class MixinCircleEnv extends CastingEnvironment {
 
     @Shadow public abstract @Nullable BlockEntityAbstractImpetus getImpetus();
 
+    @Shadow
+    public abstract long extractMediaEnvironment(long cost, boolean simulate);
+
     @WrapOperation(method = "postExecution(Lat/petrak/hexcasting/api/casting/eval/CastResult;)V",
             at = @At(value = "INVOKE",
                     target = "Lat/petrak/hexcasting/api/casting/eval/sideeffects/EvalSound;sound()Lnet/minecraft/sound/SoundEvent;"
@@ -60,7 +63,7 @@ public abstract class MixinCircleEnv extends CastingEnvironment {
         return null;
     }
 
-    @Inject(method = "getUsableStacks", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "getUsableStacks", at = @At("RETURN"), cancellable = true, remap = false)
     private void slate_work$getUsableStacks(CastingEnvironment.StackDiscoveryMode mode, CallbackInfoReturnable<List<ItemStack>> cir){
         var data = this.execState.currentImage.getUserData();
         if (world.getBlockEntity(NbtHelper.toBlockPos(data.getCompound("hotbar_loci"))) instanceof HotbarLociEntity entity){
@@ -72,12 +75,13 @@ public abstract class MixinCircleEnv extends CastingEnvironment {
         }
     }
 
-    @Inject(method = "getPrimaryStacks", at = @At("HEAD"), cancellable = true, remap = false)
+    @Inject(method = "getPrimaryStacks", at = @At("RETURN"), cancellable = true, remap = false)
     private void slate_work$gePrimaryStacks(CallbackInfoReturnable<List<HeldItemInfo>> cir){
         var data = this.execState.currentImage.getUserData();
         if (world.getBlockEntity(NbtHelper.toBlockPos(data.getCompound("hotbar_loci"))) instanceof HotbarLociEntity entity){
-            var list = new ArrayList<>(cir.getReturnValue()); //makes it Mutable
+            var list = new ArrayList<HeldItemInfo>(); //makes it Mutable
             list.add(0, new HeldItemInfo(entity.getCurrentSlot(), Hand.OFF_HAND));
+            list.addAll(cir.getReturnValue());
             cir.setReturnValue(list);
             cir.cancel();
         }
@@ -85,11 +89,10 @@ public abstract class MixinCircleEnv extends CastingEnvironment {
 
     @Inject(method = "replaceItem", at = @At("HEAD"), cancellable = true)
     private void slate_work$replaceItem(Predicate<ItemStack> stackOk, ItemStack replaceWith, @Nullable Hand hand, CallbackInfoReturnable<Boolean> cir){
-        if (cir.getReturnValue()) return;
         var data = this.execState.currentImage.getUserData();
         if (world.getBlockEntity(NbtHelper.toBlockPos(data.getCompound("hotbar_loci"))) instanceof HotbarLociEntity entity){
             int slot = 0;
-            for (ItemStack stack: entity.getStacksSorted()){
+            for (ItemStack stack: entity.getStacks()){
                 if (stackOk.test(stack)){
                     entity.setStack(slot, replaceWith);
                     entity.sync();
@@ -105,7 +108,19 @@ public abstract class MixinCircleEnv extends CastingEnvironment {
     @Inject(method = "extractMediaEnvironment", at = @At(value = "HEAD", target = "Lat/petrak/hexcasting/api/casting/circles/BlockEntityAbstractImpetus;setMedia(J)V"), cancellable = true, remap = false)
     private void slate_work$extractMedia(long cost, boolean simulate, CallbackInfoReturnable<Long> cir){
         var data = this.execState.currentImage.getUserData();
-        if (world.getBlockEntity(NbtHelper.toBlockPos(data.getCompound("hotbar_loci"))) instanceof HotbarLociEntity entity){
+        long time = this.world.getTime();
+
+        // Hack! We do this so we know we have already extracted Media. This is done
+        // so we don't infinitely call ourselves, but still use the original logic (IE: for other mixins)
+        boolean hasChecked = (
+                (!simulate && data.contains("already_extracted_media")
+                        && data.getLong("already_extracted_media") == time)
+                || (simulate && data.contains("already_extracted_simualted")
+                        && data.getLong("already_extracted_simualted") == time));
+
+        if (cost != 0
+                && !hasChecked
+                && world.getBlockEntity(NbtHelper.toBlockPos(data.getCompound("hotbar_loci"))) instanceof HotbarLociEntity entity){
             var media = cost;
 
             ArrayList<ADMediaHolder> sources = new ArrayList<>();
@@ -123,7 +138,13 @@ public abstract class MixinCircleEnv extends CastingEnvironment {
                     break;
                 }
             }
-            cir.setReturnValue(media);
+            if (simulate){
+                data.putLong("already_extracted_simualted", time);
+            } else {
+                data.putLong("already_extracted_media", time);
+            }
+
+            cir.setReturnValue(this.extractMediaEnvironment(media, simulate));
         }
     }
 }
