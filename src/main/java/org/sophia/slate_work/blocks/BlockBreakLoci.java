@@ -76,6 +76,14 @@ public class BlockBreakLoci extends AbstractSlate implements BlockEntityProvider
         exitDirsSet.remove(enterDir.getOpposite());
         var exits = exitDirsSet.stream().map((dir) -> this.exitPositionFromDirection(pos, dir)).toList();
 
+        if (stack.isEmpty()) {
+            this.fakeThrowMishap(
+                    pos, bs, imageIn, env,
+                    new MishapSpellCircleNotEnoughArgs(1,0, pos)
+            );
+            return new ControlFlow.Stop();
+        }
+
         var hex = stack.get(stack.size() -1);
         if (stack.isEmpty()) {
             this.fakeThrowMishap(
