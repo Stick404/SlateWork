@@ -26,14 +26,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import javax.print.attribute.standard.Media;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
 
 @Mixin(CircleCastEnv.class)
-public abstract class MixinCircleEnv extends CastingEnvironment{
-    public MixinCircleEnv(ServerWorld world, CircleExecutionState execState) {
+public abstract class MixinCircleEnv extends CastingEnvironment {
+    public MixinCircleEnv(ServerWorld world) {
         super(world);
     }
 
@@ -61,7 +60,7 @@ public abstract class MixinCircleEnv extends CastingEnvironment{
         return null;
     }
 
-    @Inject(method = "getUsableStacks", at = @At("RETURN"), cancellable = true, remap = false)
+    @Inject(method = "getUsableStacks", at = @At("HEAD"), cancellable = true, remap = false)
     private void slate_work$getUsableStacks(CastingEnvironment.StackDiscoveryMode mode, CallbackInfoReturnable<List<ItemStack>> cir){
         var data = this.execState.currentImage.getUserData();
         if (world.getBlockEntity(NbtHelper.toBlockPos(data.getCompound("hotbar_loci"))) instanceof HotbarLociEntity entity){
@@ -73,7 +72,7 @@ public abstract class MixinCircleEnv extends CastingEnvironment{
         }
     }
 
-    @Inject(method = "getPrimaryStacks", at = @At("RETURN"), cancellable = true, remap = false)
+    @Inject(method = "getPrimaryStacks", at = @At("HEAD"), cancellable = true, remap = false)
     private void slate_work$gePrimaryStacks(CallbackInfoReturnable<List<HeldItemInfo>> cir){
         var data = this.execState.currentImage.getUserData();
         if (world.getBlockEntity(NbtHelper.toBlockPos(data.getCompound("hotbar_loci"))) instanceof HotbarLociEntity entity){
@@ -84,7 +83,7 @@ public abstract class MixinCircleEnv extends CastingEnvironment{
         }
     }
 
-    @Inject(method = "replaceItem", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "replaceItem", at = @At("HEAD"), cancellable = true)
     private void slate_work$replaceItem(Predicate<ItemStack> stackOk, ItemStack replaceWith, @Nullable Hand hand, CallbackInfoReturnable<Boolean> cir){
         if (cir.getReturnValue()) return;
         var data = this.execState.currentImage.getUserData();
@@ -103,11 +102,11 @@ public abstract class MixinCircleEnv extends CastingEnvironment{
         }
     }
 
-    @Inject(method = "extractMediaEnvironment", at = @At("RETURN"), cancellable = true, remap = false)
+    @Inject(method = "extractMediaEnvironment", at = @At(value = "HEAD", target = "Lat/petrak/hexcasting/api/casting/circles/BlockEntityAbstractImpetus;setMedia(J)V"), cancellable = true, remap = false)
     private void slate_work$extractMedia(long cost, boolean simulate, CallbackInfoReturnable<Long> cir){
         var data = this.execState.currentImage.getUserData();
         if (world.getBlockEntity(NbtHelper.toBlockPos(data.getCompound("hotbar_loci"))) instanceof HotbarLociEntity entity){
-            var media = cir.getReturnValue();
+            var media = cost;
 
             ArrayList<ADMediaHolder> sources = new ArrayList<>();
             for (ItemStack item : entity.getStacksSorted()) {
