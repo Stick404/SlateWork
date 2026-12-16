@@ -30,7 +30,6 @@ import org.sophia.slate_work.registries.PatternRegistry;
 import java.util.ArrayList;
 
 public class BlockBreakLoci extends AbstractSlate implements BlockEntityProvider {
-    public static final int DISTANCE = 6;
     private static final double THICKNESS = 4;
     private static final VoxelShape DOWN_AB = VoxelShapes.union(
             Block.createCuboidShape(0, 0, 0, 16, THICKNESS, 16),
@@ -83,15 +82,7 @@ public class BlockBreakLoci extends AbstractSlate implements BlockEntityProvider
             );
             return new ControlFlow.Stop();
         }
-
         var hex = stack.get(stack.size() -1);
-        if (stack.isEmpty()) {
-            this.fakeThrowMishap(
-                    pos, bs, imageIn, env,
-                    new MishapSpellCircleNotEnoughArgs(1,0, pos)
-            );
-            return new ControlFlow.Stop();
-        }
 
         var vm = new CastingVM(imageIn, env);
         var result = vm.queueExecuteAndWrapIota(new PatternIota(PatternRegistry.I_AM_SO_SORRY_FOR_MY_CRIMES_COMMA_HEXXY_FORGIVE_ME), world);
